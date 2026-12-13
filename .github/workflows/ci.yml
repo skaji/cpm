@@ -14,20 +14,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        perl-version:
-          - '5.24.4'
-          - 'latest'
+        include:
+          - perl-version: 'system'
+            sudo: 'sudo -H'
+          - perl-version: '5.24.4'
+            sudo: ''
+          - perl-version: 'latest'
+            sudo: ''
     steps:
       - uses: actions/checkout@v7
       - name: Install deb packages
         run: sudo apt-get -qq update && sudo apt-get -qq install -y unzip libdb-dev
       - name: Setup perl
+        if: matrix.perl-version != 'system'
         run: |
           curl -fsSL https://github.com/skaji/cpm-test/releases/download/0.01/ubuntu-26.04-perl-${{ matrix.perl-version }}.tar.xz | tar xJf - -C /tmp
           echo /tmp/perl-${{ matrix.perl-version }}/bin >> $GITHUB_PATH
       - run: perl -V
       - name: Install Dependencies
-        run: curl -fsSL https://raw.githubusercontent.com/skaji/cpm/main/cpm | perl - install -g --top-level-phase runtime,test,develop --top-level-relationship requires,recommends --show-build-log-on-failure
+        run: curl -fsSL https://raw.githubusercontent.com/skaji/cpm/main/cpm | ${{ matrix.sudo }} perl - install -g --top-level-phase runtime,test,develop --top-level-relationship requires,recommends --show-build-log-on-failure
       - name: Run Tests
         run: prove -lr --timer t xt
 
