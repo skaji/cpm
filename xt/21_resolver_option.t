@@ -2,6 +2,7 @@ use v5.24;
 use warnings;
 use experimental qw(lexical_subs signatures);
 use Test::More;
+use Config;
 use lib "xt/lib";
 use CLI;
 use Path::Tiny;
@@ -227,6 +228,11 @@ DISTRIBUTIONS
 };
 
 subtest '02packages_http' => sub () {
+    # After the parent downloads the index, a forked worker can crash in
+    # getaddrinfo while accessing inherited macOS logging state. Disable
+    # unified logging for this test when using macOS system Perl.
+    # https://developer.apple.com/forums/thread/834537
+    local $ENV{OS_ACTIVITY_MODE} = "disable" if $^O eq "darwin" && $Config{perlpath} eq "/usr/bin/perl";
     my $r = cpm_install "-v", "--resolver", "02packages,https://cpan.metacpan.org", "common::sense";
     is $r->exit, 0;
     like $r->err, qr/02Packages/;
