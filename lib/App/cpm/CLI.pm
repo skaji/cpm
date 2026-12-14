@@ -13,6 +13,7 @@ use App::cpm::Requirement;
 use App::cpm::Resolver::Cascade;
 use App::cpm::Resolver::MetaCPAN;
 use App::cpm::Resolver::MetaDB;
+use App::cpm::SBOM;
 use App::cpm::Util qw(WIN32 determine_home maybe_abs terminal_width);
 use App::cpm::Worker;
 use App::cpm::version;
@@ -26,6 +27,7 @@ use ExtUtils::Helpers ();
 use File::Copy ();
 use File::Path ();
 use File::Spec;
+use File::Temp ();
 use Getopt::Long qw(:config no_auto_abbrev no_ignore_case bundling);
 use Module::CPANfile;
 use Module::cpmfile;
@@ -63,6 +65,7 @@ sub new ($class, %argv) {
         report_perl_version => !$class->maybe_ci,
         config_path => undef,
         http_backend => "auto",
+        sbom_class => "App::cpm::SBOM",
         %argv
     }, $class;
 }
@@ -162,6 +165,8 @@ sub parse_options ($self, @argv) {
         "cpmfile=s" => sub ($, $value, @) { $self->{dependency_file} = { type => "cpmfile", path => $value } },
         "metafile=s" => sub ($, $value, @) { $self->{dependency_file} = { type => "metafile", path => $value } },
         "snapshot=s" => \($self->{snapshot}),
+        "experimental-sbom" => \($self->{sbom}),
+        "experimental-sbom-class=s" => \($self->{sbom_class}),
         "r|resolver=s@" => \@resolver,
         "default-resolvers!" => \($self->{default_resolvers}),
         "mirror-only" => \($self->{mirror_only}),
@@ -198,6 +203,11 @@ sub parse_options ($self, @argv) {
     or return 0;
 
     $self->{local_lib} = maybe_abs($self->{local_lib}, $self->{cwd}) if !$self->{global};
+    if ($self->{sbom}) {
+        die "--experimental-sbom option conflicts with --global option\n" if $self->{global};
+        die "--experimental-sbom requires a new local library directory: $self->{local_lib}\n"
+            if -e $self->{local_lib} || -l $self->{local_lib};
+    }
     $self->{home} = maybe_abs($self->{home}, $self->{cwd});
     $self->{resolver} = \@resolver;
     $self->{feature} = \@feature if @feature;
@@ -331,6 +341,13 @@ sub cmd_version ($self) {
 sub cmd_install ($self) {
     die "Need arguments or cpm.yml/cpanfile/Build.PL/Makefile.PL\n" if !$self->{argv} && !$self->{dependency_file};
 
+    my $sbom_class = $self->{sbom_class};
+    if ($self->{sbom}) {
+        die "Invalid SBOM class '$sbom_class'\n" if $sbom_class !~ /\A[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*\z/;
+        (my $file = $sbom_class) =~ s{::}{/}g;
+        require "$file.pm";
+    }
+
     local %ENV = %ENV;
 
     File::Path::mkpath($self->{home}) if !-d $self->{home};
@@ -418,6 +435,17 @@ sub cmd_install ($self) {
     }
     my $installed = $master->installed_distributions;
     warn sprintf("%d distribution%s installed.\n", $installed, $installed > 1 ? "s" : "");
+    if ($self->{sbom} && $installed) {
+        my @distributions = grep { $_->installed } $master->distributions;
+        my $path = File::Spec->catfile($self->{local_lib}, 'cpm-sbom.json');
+        my $fh = File::Temp->new(DIR => $self->{local_lib}, TEMPLATE => '.cpm-sbom-XXXXXXXX', UNLINK => 1);
+        binmode $fh, ':utf8' or die "Cannot set UTF-8 mode on SBOM: $!\n";
+        $sbom_class->new->generate(\@distributions, $fh);
+        close $fh or die "Cannot close SBOM: $!\n";
+        chmod(0666 & ~umask, $fh->filename) or die "Cannot set SBOM permissions: $!\n";
+        rename $fh->filename, $path or die "Cannot write $path: $!\n";
+        warn "SBOM written to $path\n";
+    }
     $self->cleanup;
 
     if ($fail) {
@@ -942,6 +970,10 @@ Options:
         select the HTTP backend, default: auto
       --experimental-config=path
         load distribution-specific installation settings from a JSON file (experimental)
+      --experimental-sbom
+        generate cpm-sbom.json in the local library; requires a new local library directory
+      --experimental-sbom-class=class
+        select the SBOM generator class, default: App::cpm::SBOM
 EOF
 
 sub cmd_help ($self) {
