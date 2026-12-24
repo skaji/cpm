@@ -93,4 +93,62 @@ $r = cpm_install "--cpanfile", "$cpanfile";
 isnt $r->exit, 0;
 note $r->err;
 
+subtest relative_url => sub {
+    require Archive::Tar;
+    my $dir = Path::Tiny->tempdir;
+    my $make_dist = sub {
+        my ($name, $version) = @_;
+        (my $package = $name) =~ s/-/::/g;
+        (my $pm = "lib/$name.pm") =~ s{-}{/}g;
+        my %file = (
+            "Makefile.PL" => "use ExtUtils::MakeMaker;\nWriteMakefile(NAME => '$package', VERSION => '$version');\n",
+            $pm => "package $package;\nour \$VERSION = '$version';\n1;\n",
+            "META.json" => qq{{"name":"$name","version":"$version","abstract":"test","author":["cpm"],"license":["perl_5"],"dynamic_config":0,"release_status":"stable","generated_by":"hand","meta-spec":{"version":2},"prereqs":{}}\n},
+        );
+        my $root = $dir->child("patches", "$name-$version");
+        for my $f (sort keys %file) {
+            my $p = $root->child($f);
+            $p->parent->mkpath;
+            $p->spew($file{$f});
+        }
+        my $tar = Archive::Tar->new;
+        $tar->add_data("$name-$version/$_", $file{$_}) for sort keys %file;
+        $tar->write($dir->child("patches", "$name-$version.tar.gz")->stringify, Archive::Tar::COMPRESS_GZIP());
+    };
+    $make_dist->("CPM-RelURL-Rel", "1.0");
+    $make_dist->("CPM-RelURL-Abs", "1.0");
+    $make_dist->("CPM-RelURL-Dir", "1.0");
+
+    # the cpanfile is not in the current directory,
+    # so relative file: urls must resolve against the cpanfile's directory
+    my $cpanfile = $dir->child("cpanfile");
+    $cpanfile->spew(<<"___");
+requires 'CPM::RelURL::Rel', url => 'file:patches/CPM-RelURL-Rel-1.0.tar.gz';
+requires 'CPM::RelURL::Abs', url => 'file:$dir/patches/CPM-RelURL-Abs-1.0.tar.gz';
+requires 'CPM::RelURL::Dir', url => 'file:patches/CPM-RelURL-Dir-1.0';
+___
+    my $r = cpm_install "--show-build-log-on-failure", "--cpanfile", "$cpanfile";
+    is $r->exit, 0 or diag $r->err;
+    like $r->log, qr{\Qfile://$dir/patches/CPM-RelURL-Rel-1.0.tar.gz| Successfully installed distribution\E};
+    like $r->log, qr{\Qfile://$dir/patches/CPM-RelURL-Abs-1.0.tar.gz| Successfully installed distribution\E};
+    like $r->log, qr{\Qfile://$dir/patches/CPM-RelURL-Dir-1.0| Successfully installed distribution\E};
+    ok -f path($r->local, "lib/perl5/CPM/RelURL/$_.pm") for qw(Rel Abs Dir);
+
+    # a plain path without a scheme is still unsupported
+    $cpanfile->spew(<<'___');
+requires 'CPM::RelURL::Rel', url => 'patches/CPM-RelURL-Rel-1.0.tar.gz';
+___
+    $r = cpm_install "--cpanfile", "$cpanfile";
+    isnt $r->exit, 0;
+    like $r->err, qr/Unsupported url/;
+
+    $cpanfile->spew(<<'___');
+requires 'CPM::RelURL::Missing', url => 'file:patches/CPM-RelURL-Missing-1.0.tar.gz';
+___
+    $r = cpm_install "--cpanfile", "$cpanfile";
+    isnt $r->exit, 0;
+    like $r->err, qr/FAIL install CPM-RelURL-Missing-1\.0/;
+    like $r->log, qr{Copying file://\Q$dir/patches/CPM-RelURL-Missing-1.0.tar.gz\E};
+};
+
 done_testing;

@@ -139,6 +139,12 @@ cpm supports dist/url/mirror syntax in cpanfile just like cpanminus:
   requires 'Try::Tiny', 0.28,
     url => "http://backpan.perl.org/authors/id/E/ET/ETHER/Try-Tiny-0.28.tar.gz";
 
+  # use a local file, relative to the directory of the cpanfile
+  requires 'Foo', url => "file:patches/Foo-1.0.tar.gz";
+
+A relative C<file:> url such as C<file:patches/Foo-1.0.tar.gz> is resolved
+against the directory of the cpanfile, so it works wherever you run cpm.
+
 cpm also supports git syntax in cpanfile:
 
   requires 'Carl', git => 'https://github.com/skaji/Carl.git';

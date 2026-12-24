@@ -4,6 +4,8 @@ use warnings;
 use experimental qw(lexical_subs signatures);
 
 use App::cpm::DistNotation;
+use File::Basename ();
+use File::Spec;
 
 sub new ($class, $ctx, %argv) {
     my $from = $argv{from};
@@ -13,6 +15,7 @@ sub new ($class, $ctx, %argv) {
 
     my $self = bless {
         from => $from,
+        path => $argv{path},
         mirror => $mirror,
         requirements => $requirements,
     }, $class;
@@ -44,6 +47,7 @@ sub _load ($self) {
                 provides => [{package => $package}],
             };
         } elsif ($uri = $req->{url}) {
+            $uri = $self->_relative_url($uri) if $uri =~ m{^file:(?!//).+};
             die "Unsupported url '$uri' found in $self->{from}\n" if $uri !~ m{^(?:https?|file)://};
             my $dist = App::cpm::DistNotation->new_from_uri($uri);
             my $source = $dist ? 'cpan' : $uri =~ m{^file://} ? 'local' : 'http';
@@ -56,6 +60,22 @@ sub _load ($self) {
         }
     }
     $self->{resolve} = \%resolve;
+}
+
+# file:path/to/dist.tar.gz, relative to the directory of the dependency file,
+# or file:/abs/path/to/dist.tar.gz.
+#
+# "file:path/to/dist.tar.gz" is a URI whose hier-part is path-rootless
+# (RFC 3986 section 3: path-rootless = segment-nz *( "/" segment )),
+# i.e. a relative path, and URI::file reads it the same way:
+#   URI->new("file:patches/Foo-1.0.tar.gz")->file   # patches/Foo-1.0.tar.gz
+# whereas "file://patches/Foo-1.0.tar.gz" names the host "patches".
+sub _relative_url ($self, $uri) {
+    (my $path = $uri) =~ s{^file:}{};
+    if (!File::Spec->file_name_is_absolute($path) && defined $self->{path}) {
+        $path = File::Spec->catfile(File::Basename::dirname($self->{path}), $path);
+    }
+    "file://" . File::Spec->rel2abs($path);
 }
 
 sub effective ($self) {
