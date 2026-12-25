@@ -55,10 +55,10 @@ my sub script_doc_files () {
 
 my sub share_files ($dist_name) {
     return (
-        map { $_ => catfile(qw(blib lib auto share dist), $dist_name, abs2rel($_, 'share')) }
-            find_files(qr/.+/, 'share'),
-        map { $_ => catfile(qw(blib lib auto share module), abs2rel($_, 'module-share')) }
-            find_files(qr/.+/, 'module-share'),
+        (map { $_ => catfile(qw(blib lib auto share dist), $dist_name, abs2rel($_, 'share')) }
+            find_files(qr/.+/, 'share')),
+        (map { $_ => catfile(qw(blib lib auto share module), abs2rel($_, 'module-share')) }
+            find_files(qr/.+/, 'module-share')),
     );
 }
 
