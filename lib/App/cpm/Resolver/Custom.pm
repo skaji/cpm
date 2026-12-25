@@ -4,6 +4,7 @@ use warnings;
 use experimental qw(lexical_subs signatures);
 
 use App::cpm::DistNotation;
+use Cwd ();
 use File::Basename ();
 use File::Spec;
 
@@ -62,8 +63,8 @@ sub _load ($self) {
     $self->{resolve} = \%resolve;
 }
 
-# file:path/to/dist.tar.gz, relative to the directory of the dependency file,
-# or file:/abs/path/to/dist.tar.gz.
+# file:path/to/dist.tar.gz, relative to the directory of the dependency file
+# (after resolving symlinks), or file:/abs/path/to/dist.tar.gz.
 #
 # "file:path/to/dist.tar.gz" is a URI whose hier-part is path-rootless
 # (RFC 3986 section 3: path-rootless = segment-nz *( "/" segment )),
@@ -73,9 +74,12 @@ sub _load ($self) {
 sub _relative_url ($self, $uri) {
     (my $path = $uri) =~ s{^file:}{};
     if (!File::Spec->file_name_is_absolute($path) && defined $self->{path}) {
-        $path = File::Spec->catfile(File::Basename::dirname($self->{path}), $path);
+        my $file = Cwd::abs_path($self->{path}) // $self->{path};
+        $path = File::Spec->catfile(File::Basename::dirname($file), $path);
     }
-    "file://" . File::Spec->rel2abs($path);
+    $path = File::Spec->rel2abs($path);
+    $path =~ tr{\\}{/} if $^O eq 'MSWin32';
+    "file://$path";
 }
 
 sub effective ($self) {

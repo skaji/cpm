@@ -95,7 +95,9 @@ note $r->err;
 
 subtest relative_url => sub {
     require Archive::Tar;
-    my $dir = Path::Tiny->tempdir;
+    # relative file: urls are resolved after following symlinks (e.g. /var -> /private/var on macOS)
+    my $tempdir = Path::Tiny->tempdir;
+    my $dir = $tempdir->realpath;
     my $make_dist = sub {
         my ($name, $version) = @_;
         (my $package = $name) =~ s/-/::/g;
@@ -141,6 +143,20 @@ ___
     $r = cpm_install "--cpanfile", "$cpanfile";
     isnt $r->exit, 0;
     like $r->err, qr/Unsupported url/;
+
+    # a symlinked cpanfile resolves relative file: urls against the directory of its target
+    SKIP: {
+        my $subdir = $dir->child("subdir");
+        $subdir->mkpath;
+        my $link = $subdir->child("cpanfile");
+        skip "symlink is not available", 2 if !eval { symlink "../cpanfile", "$link" };
+        $cpanfile->spew(<<'___');
+requires 'CPM::RelURL::Rel', url => 'file:patches/CPM-RelURL-Rel-1.0.tar.gz';
+___
+        $r = cpm_install "--cpanfile", "$link";
+        is $r->exit, 0 or diag $r->err;
+        like $r->log, qr{\Qfile://$dir/patches/CPM-RelURL-Rel-1.0.tar.gz| Successfully installed distribution\E};
+    }
 
     $cpanfile->spew(<<'___');
 requires 'CPM::RelURL::Missing', url => 'file:patches/CPM-RelURL-Missing-1.0.tar.gz';
