@@ -1,6 +1,6 @@
 use v5.24;
 use warnings;
-use experimental qw(signatures);
+use experimental qw(signatures lexical_subs);
 
 use CPAN::Meta;
 use Cwd qw(getcwd);
