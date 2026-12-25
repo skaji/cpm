@@ -693,6 +693,7 @@ sub load_dependency_file ($self, $ctx) {
         requirements => $reqs,
         mirror => $self->{mirror},
         from => $self->{dependency_file}{type},
+        path => $self->{dependency_file}{path},
     );
     return (\@package, \@reinstall, $resolver->effective ? $resolver : undef);
 }
