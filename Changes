@@ -1,5 +1,10 @@
 Revision history for App-cpm
 
+v1.1.8  2026-12-30 12:47:51 JST
+        - Resolve relative file: URLs in cpanfile against its directory (miyagawa #323)
+        - Install module-share files in the correct directory during static installs (miyagawa #324)
+        - Generate .bat wrappers for scripts during static installs on Windows (#326)
+
 v1.1.7  2026-11-16 02:13:22 JST
         - Add install_args support to experimental distribution configuration (rlauer6 #314)
         - Add --http-backend option (amishHammer #315, #316)
