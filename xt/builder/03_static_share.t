@@ -27,9 +27,10 @@ my sub spew ($file, $content) {
     sub log ($self, @) { }
 }
 
-subtest share_and_module_share => sub () {
-    mkpath ["lib/Foo", "share", "module-share/Foo-Bar"];
+subtest scripts_and_share_files => sub () {
+    mkpath ["lib/Foo", "script", "share", "module-share/Foo-Bar"];
     spew "lib/Foo/Bar.pm", "package Foo::Bar;\n1;\n";
+    spew "script/foo", "#!perl\n1;\n";
     spew "share/x.txt", "dist share\n";
     spew "module-share/Foo-Bar/z.txt", "module share\n";
 
@@ -55,6 +56,11 @@ subtest share_and_module_share => sub () {
     ok $builder->configure($ctx, [], []);
     ok eval { $builder->build($ctx, [], []) }, "build succeeds" or diag $@;
 
+    if ($^O eq "MSWin32") {
+        ok -f "blib/script/foo.bat", "Windows batch wrapper";
+    } else {
+        ok -x "blib/script/foo", "executable script";
+    }
     ok -f "blib/lib/auto/share/dist/Foo-Bar/x.txt", "dist share file";
     ok -f "blib/lib/auto/share/module/Foo-Bar/z.txt", "module share file";
     ok !-e "blib/lib/auto/share/dist/module-share", "module-share files are not copied into dist share";
