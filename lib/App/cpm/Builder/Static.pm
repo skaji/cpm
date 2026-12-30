@@ -98,7 +98,7 @@ sub build ($self, $ctx, $dependency_libs, $dependency_paths) {
             share_files($self->meta->name),
         );
         pm_to_blib(\%file, catdir(qw(blib lib auto)));
-        make_executable($_) for grep { m{\Ablib/script/} } values %file;
+        make_executable($file{$_}) for @script;
         mkpath(catdir(qw(blib arch)));
         build_manpages($self->_install_paths, ExtUtils::Config->new, \@module, \@script) if $self->{man_pages};
         return 1;
